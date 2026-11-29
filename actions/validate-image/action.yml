@@ -79,6 +79,10 @@ runs:
         ok()   { echo "::notice::✅ $1"; printf -- "- ✅ %s\n" "$1" >> "$SUMMARY"; }
         bad()  { echo "::error::❌ $1"; printf -- "- ❌ **%s**\n" "$1" >> "$SUMMARY"; FAIL=1; }
         info() { echo "ℹ️  $1"; }
+        # The object store behind the CDN sometimes fails a burst of
+        # uncached requests for a few seconds (seen as missing sidecars and
+        # empty cache-control in the 2026-11-29 audit). Retry every request.
+        curl() { command curl --retry 3 --retry-delay 2 --retry-all-errors "$@"; }
 
         echo "## Catalog validation: \`${OS_NAME}/${VERSION}/${FILENAME}\`" >> "$SUMMARY"
         echo "" >> "$SUMMARY"
