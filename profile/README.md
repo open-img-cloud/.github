@@ -89,9 +89,9 @@ Versions below are read live from each image's published manifest.
 
 | Component | Releases | Status | Repository |
 |---|---|---|---|
-| [Octavia Amphora](https://openimages.cloud/images/octavia-amphora/) | `2026.1`, `2025.2`, `2025.1` | ✅ Stable | [`octavia-amphora`](https://github.com/open-img-cloud/octavia-amphora) |
-| [Manila Service Image](https://openimages.cloud/images/manila-service-image/) | `2026.2` | ✅ Stable | [`manila-service-image`](https://github.com/open-img-cloud/manila-service-image) |
-| [Trove Guest Image](https://openimages.cloud/images/trove-guest-image/) | `2026.2` | ✅ Stable | [`trove-guest-image`](https://github.com/open-img-cloud/trove-guest-image) |
+| [Octavia Amphora](https://openimages.cloud/images/octavia-amphora/) | `2026.2`, `2026.1`, `2025.2`, `2025.1` | ✅ Stable | [`octavia-amphora`](https://github.com/open-img-cloud/octavia-amphora) |
+| [Manila Service Image](https://openimages.cloud/images/manila-service-image/) | `2026.2`, `2026.1` | ✅ Stable | [`manila-service-image`](https://github.com/open-img-cloud/manila-service-image) |
+| [Trove Guest Image](https://openimages.cloud/images/trove-guest-image/) | `2026.2`, `2026.1` | ✅ Stable | [`trove-guest-image`](https://github.com/open-img-cloud/trove-guest-image) |
 
 > Amphora, Manila and Trove images follow the OpenStack release series. Older series stay at their immutable paths, so you can keep matching the release of your deployment.
 
@@ -124,11 +124,11 @@ Versions below are read live from each image's published manifest.
 ## Verify a downloaded image
 
 ```bash
-curl -fLO https://images.openimages.cloud/alpine-linux/3.24.1/alpine-3.24.1-uefi-x86_64.qcow2
-curl -fLO https://images.openimages.cloud/alpine-linux/3.24.1/alpine-3.24.1-uefi-x86_64.qcow2.bundle
+curl -fLO https://images.openimages.cloud/alpine-linux/3.25.0/alpine-3.25.0-uefi-x86_64.qcow2
+curl -fLO https://images.openimages.cloud/alpine-linux/3.25.0/alpine-3.25.0-uefi-x86_64.qcow2.bundle
 
-cosign verify-blob alpine-3.24.1-uefi-x86_64.qcow2 \
-  --bundle alpine-3.24.1-uefi-x86_64.qcow2.bundle --new-bundle-format \
+cosign verify-blob alpine-3.25.0-uefi-x86_64.qcow2 \
+  --bundle alpine-3.25.0-uefi-x86_64.qcow2.bundle --new-bundle-format \
   --certificate-identity-regexp '^https://github.com/open-img-cloud/\.github/\.github/workflows/build-(libguestfs|dib|nix-flake|freebsd)-image\.yml@' \
   --certificate-oidc-issuer https://token.actions.githubusercontent.com
 ```
@@ -139,13 +139,14 @@ cosign verify-blob alpine-3.24.1-uefi-x86_64.qcow2 \
 
 ## How it works
 
-Everything runs from this repository: **reusable workflows** and **composite actions** shared by every image repo. An image repo stays thin: a pinned `VERSION`, one build hook and an upstream watcher. Three build engines cover the catalog:
+Everything runs from this repository: **reusable workflows** and **composite actions** shared by every image repo. An image repo stays thin: a pinned `VERSION`, one build hook and an upstream watcher. Four build engines cover the catalog:
 
 | Engine | Used for | Hook |
 |---|---|---|
 | libguestfs | Customising official upstream cloud images | `build/customize.sh` |
 | diskimage-builder | Images assembled from scratch (Octavia, Manila, Trove, Gentoo) | `build/dib-build.sh` |
 | Nix flake | NixOS, through the native NixOS image framework | `build/nix-build.sh` |
+| Build script | Images produced by their own script: FreeBSD, OPNsense, Talos Linux (official imager) | `build/build.sh` |
 
 A daily watcher opens a pull request when upstream ships a new version. A tag on the merged version builds, boot-tests, signs and publishes the image. Builds run on GitHub-hosted runners with KVM.
 
