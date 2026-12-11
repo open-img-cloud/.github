@@ -62,6 +62,9 @@ jobs:
     runs-on: ubuntu-latest
     strategy:
       fail-fast: false
+      # Each job downloads the full image for cosign verify: 40 at once
+      # overload the S3 origin, which answers 5xx (502 at the router).
+      max-parallel: 8
       matrix: ${{ fromJSON(needs.discover.outputs.matrix) }}
     name: ${{ matrix.os_name }} ${{ matrix.version }} ${{ matrix.variant }}
     steps:
