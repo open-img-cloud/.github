@@ -82,7 +82,9 @@ runs:
         # The object store behind the CDN sometimes fails a burst of
         # uncached requests for a few seconds (seen as missing sidecars and
         # empty cache-control in the 2026-11-29 audit). Retry every request.
-        curl() { command curl --retry 3 --retry-delay 2 --retry-all-errors "$@"; }
+        # The storage caps reads (about 2.5 GB/min per gateway) and answers 503 (retry-after) while
+        # its budget refills: back off exponentially (1, 2, 4... s, about 1 min in all), honouring retry-after.
+        curl() { command curl --retry 6 --retry-all-errors "$@"; }
 
         echo "## Catalog validation: \`${OS_NAME}/${VERSION}/${FILENAME}\`" >> "$SUMMARY"
         echo "" >> "$SUMMARY"

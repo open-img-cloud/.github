@@ -62,9 +62,9 @@ jobs:
     runs-on: ubuntu-latest
     strategy:
       fail-fast: false
-      # Each job downloads the full image for cosign verify: 40 at once
-      # overload the S3 origin, which answers 5xx (502 at the router).
-      max-parallel: 8
+      # Each job downloads the full image for cosign verify. The storage caps reads at about
+      # 2.5 GB/min per gateway and answers 503 SlowDown beyond: 8 jobs at once still exceeded it.
+      max-parallel: 3
       matrix: ${{ fromJSON(needs.discover.outputs.matrix) }}
     name: ${{ matrix.os_name }} ${{ matrix.version }} ${{ matrix.variant }}
     steps:
