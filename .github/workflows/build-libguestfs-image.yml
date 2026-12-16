@@ -52,7 +52,7 @@ on:
         type: string
         default: ''
       decompress:
-        description: 'Decompression to apply to the downloaded base: none|xz|gz|zst|bz2.'
+        description: 'Decompression or conversion to apply to the downloaded base: none|xz|gz|zst|bz2, or vhdx|vmdk|raw to convert a disk image of that format to qcow2 with qemu-img (Azure Linux publishes VHDX only).'
         type: string
         required: false
         default: 'none'
@@ -469,6 +469,8 @@ jobs:
             gz)   gunzip -c build/work/base > build/work/working.qcow2 && rm build/work/base ;;
             zst)  zstd -dc build/work/base > build/work/working.qcow2 && rm build/work/base ;;
             bz2)  bzcat   build/work/base > build/work/working.qcow2 && rm build/work/base ;;
+            vhdx|vmdk|raw)
+                  qemu-img convert -p -f "$MODE" -O qcow2 build/work/base build/work/working.qcow2 && rm build/work/base ;;
             *)    echo "::error::unknown decompress mode: $MODE"; exit 1 ;;
           esac
           qemu-img info build/work/working.qcow2
