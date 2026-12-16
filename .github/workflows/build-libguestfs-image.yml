@@ -52,7 +52,7 @@ on:
         type: string
         default: ''
       decompress:
-        description: 'Decompression or conversion to apply to the downloaded base: none|xz|gz|zst|bz2, or vhdx|vmdk|raw to convert a disk image of that format to qcow2 with qemu-img (Azure Linux publishes VHDX only).'
+        description: 'Decompression or conversion to apply to the downloaded base: none|xz|gz|zst|bz2, or vhdx|vmdk|raw to convert a disk image of that format to qcow2 with qemu-img (Azure Linux publishes VHDX only), or <format>.<xz|gz|zst> (e.g. vhdx.xz) to decompress then convert.'
         type: string
         required: false
         default: 'none'
@@ -471,6 +471,17 @@ jobs:
             bz2)  bzcat   build/work/base > build/work/working.qcow2 && rm build/work/base ;;
             vhdx|vmdk|raw)
                   qemu-img convert -p -f "$MODE" -O qcow2 build/work/base build/work/working.qcow2 && rm build/work/base ;;
+            vhdx.xz|vhdx.gz|vhdx.zst|vmdk.xz|vmdk.gz|vmdk.zst|raw.xz|raw.gz|raw.zst)
+                  # Compressed disk of another format (Azure Linux image.vhdx.xz):
+                  # decompress, then convert to qcow2.
+                  fmt="${MODE%%.*}"
+                  case "${MODE#*.}" in
+                    xz)  xz -dc build/work/base > build/work/base.disk ;;
+                    gz)  gunzip -c build/work/base > build/work/base.disk ;;
+                    zst) zstd -dc build/work/base > build/work/base.disk ;;
+                  esac
+                  rm build/work/base
+                  qemu-img convert -p -f "$fmt" -O qcow2 build/work/base.disk build/work/working.qcow2 && rm build/work/base.disk ;;
             *)    echo "::error::unknown decompress mode: $MODE"; exit 1 ;;
           esac
           qemu-img info build/work/working.qcow2
