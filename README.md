@@ -1,6 +1,6 @@
 <p align="center">
   <a href="https://openimages.cloud">
-    <img src="https://openimages.cloud/img/og.png" alt="Open Images Cloud: signed, boot-tested cloud images for OpenStack and Proxmox" width="720">
+    <img src="https://openimages.cloud/img/og.png" alt="Open Images: signed, boot-tested cloud images for OpenStack and Proxmox" width="720">
   </a>
 </p>
 
@@ -12,7 +12,7 @@
   <a href="https://github.com/open-img-cloud/.github/issues">Request an image</a>
 </p>
 
-# Open Images Cloud
+# Open Images
 
 Ready-to-use qcow2 cloud images for **OpenStack** and **Proxmox VE**, built in the open from
 the official images of each distribution, **signed** with Sigstore cosign and **boot-tested on a
@@ -25,7 +25,7 @@ stars are how other operators find it.
 
 Every cloud operator ends up rebuilding the same images: download the upstream one, add the
 guest agent, fix cloud-init, set the Glance properties, check that it boots, repeat at every
-upstream release. Open Images Cloud does that once, in public, for everyone:
+upstream release. Open Images does that once, in public, for everyone:
 
 - **30+ images**: AlmaLinux, Alpine, Amazon Linux, Arch, CentOS Stream, Debian, Fedora, FreeBSD,
   Gentoo, NixOS, openSUSE, Oracle Linux, Rocky Linux, Ubuntu, plus OpenStack service images

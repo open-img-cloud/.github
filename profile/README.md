@@ -1,6 +1,6 @@
-![Open Images Cloud](https://raw.githubusercontent.com/open-img-cloud/.github/refs/heads/main/profile/img/open-images-logo.png)
+![Open Images](https://raw.githubusercontent.com/open-img-cloud/.github/refs/heads/main/profile/img/open-images-logo.png)
 
-**Open Images Cloud** publishes ready-to-use, **signed**, **reproducible** cloud images for **OpenStack** and **Proxmox**, built in the open from official upstream releases.
+**Open Images** publishes ready-to-use, **signed**, **reproducible** cloud images for **OpenStack** and **Proxmox**, built in the open from official upstream releases.
 
 - 🌐 **Website and catalog**: <https://openimages.cloud>
 - 📦 **Image registry**: <https://images.openimages.cloud> (Swiss-hosted Infomaniak Object Storage behind the Cloudflare CDN)
