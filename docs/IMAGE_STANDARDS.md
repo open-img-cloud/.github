@@ -213,7 +213,8 @@ this document AND the cert-identity regex in section A.
   [`actions/validate-image/`][1]) runs on every tag-push release and
   re-checks: MANIFEST keys, cosign verify-blob, sidecar files
   present, qcow2 size threshold, CDN cache headers. Failure marks
-  the release as broken in the repo's status badge.
+  the release as broken in the repo's status badge and leaves `latest/`
+  on the previous version.
 - **Weekly catalog audit** (`.github/workflows/catalog-audit.yml`,
   dispatched every Monday by the images-router cron) re-validates the
   `latest/` artefact of every catalog entry and variant with the same
@@ -223,7 +224,8 @@ this document AND the cert-identity regex in section A.
 
 Static artefact validation (section J) confirms an image is well-formed
 and signed; it does not prove that it actually boots or behaves like a
-cloud image. The post-publish runtime smoke closes that loop.
+cloud image. The runtime smoke closes that loop: it runs on the published
+version, and `latest/` moves to that version only when it passes.
 
 - The reusable workflow's `runtime_smoke` step (composite action
   [`actions/smoke-openstack/`][2]) imports the just-published qcow2 into

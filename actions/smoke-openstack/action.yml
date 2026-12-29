@@ -338,13 +338,31 @@ runs:
           info "UEFI artefact: setting hw_firmware_type=uefi, hw_machine_type=q35"
         fi
 
+        # Glance answers 5xx for a few minutes at times (November and December 2026). A release
+        # waits for this test before moving latest/: try again before giving up.
+        glance_create() {
+          local n id
+          for n in 1 2 3; do
+            if openstack image create --disk-format qcow2 --container-format bare \
+                --tag "$TAG" "$@" "${QGA_PROPS[@]}" "${FW_PROPS[@]}" \
+                "$IMG_NAME" >/dev/null 2>/tmp/glance-create.err; then
+              return 0
+            fi
+            cat /tmp/glance-create.err >&2
+            if (( n == 3 )) || ! grep -qE '\b5[0-9]{2}: Server Error|HTTP 5[0-9]{2}' /tmp/glance-create.err; then
+              return 1
+            fi
+            echo "::warning::Glance failed (attempt $n of 3), next try in ${n} min"
+            sleep $(( n * 60 ))
+            for id in $(openstack image list -f value -c ID --name "$IMG_NAME" 2>/dev/null); do
+              openstack image delete "$id" >/dev/null 2>&1 || true
+            done
+          done
+        }
+
         # ---- 1. Glance: create record, then web-download (fall back to local upload if unsupported) ----
         info "Glance: creating image record $IMG_NAME"
-        openstack image create \
-          --disk-format qcow2 --container-format bare \
-          --tag "$TAG" \
-          "${QGA_PROPS[@]}" "${FW_PROPS[@]}" \
-          "$IMG_NAME" >/dev/null
+        glance_create
 
         if [[ -n "$IMAGE_PATH" ]]; then
           # Unpublished image: upload the local file (synchronous).
@@ -352,12 +370,7 @@ runs:
           for id in $(openstack image list -f value -c ID --name "$IMG_NAME" 2>/dev/null); do
             openstack image delete "$id" >/dev/null 2>&1 || true
           done
-          openstack image create \
-            --disk-format qcow2 --container-format bare \
-            --file "$IMAGE_PATH" \
-            --tag "$TAG" \
-            "${QGA_PROPS[@]}" "${FW_PROPS[@]}" \
-            "$IMG_NAME" >/dev/null
+          glance_create --file "$IMAGE_PATH"
         elif info "Glance: triggering web-download import from $IMG_URL" && openstack image import \
             --method web-download \
             --uri "$IMG_URL" \
@@ -392,12 +405,7 @@ runs:
           done
           curl -fsSL -A "openimages-ci" "$IMG_URL" -o "/tmp/${FILENAME}"
           info "Uploading $(du -h /tmp/${FILENAME} | cut -f1) to Glance (synchronous)…"
-          openstack image create \
-            --disk-format qcow2 --container-format bare \
-            --file "/tmp/${FILENAME}" \
-            --tag "$TAG" \
-            "${QGA_PROPS[@]}" "${FW_PROPS[@]}" \
-            "$IMG_NAME" >/dev/null
+          glance_create --file "/tmp/${FILENAME}"
           rm -f "/tmp/${FILENAME}"
         fi
         ok "Glance image active"
