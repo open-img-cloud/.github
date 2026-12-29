@@ -265,6 +265,7 @@ runs:
 
         # Spread smokes over the available regions (same project and
         # credential in each): catches region-specific breakage over time.
+        region_list=("$OS_REGION_NAME")
         if [[ -n "${REGIONS// /}" ]]; then
           read -ra region_list <<< "$REGIONS"
           OS_REGION_NAME="${region_list[RANDOM % ${#region_list[@]}]}"
@@ -338,25 +339,35 @@ runs:
           info "UEFI artefact: setting hw_firmware_type=uefi, hw_machine_type=q35"
         fi
 
-        # Glance answers 5xx for a few minutes at times (November and December 2026). A release
-        # waits for this test before moving latest/: try again before giving up.
+        # Glance answers 5xx at times, in one region while the other works (every case of December
+        # 2026 was in dc4-a). A release waits for this test before moving latest/: go on in the
+        # next region. Nothing but the image exists at this point, so there is nothing to move.
         glance_create() {
-          local n id
-          for n in 1 2 3; do
+          local n id i
+          for n in 1 2 3 4; do
             if openstack image create --disk-format qcow2 --container-format bare \
                 --tag "$TAG" "$@" "${QGA_PROPS[@]}" "${FW_PROPS[@]}" \
                 "$IMG_NAME" >/dev/null 2>/tmp/glance-create.err; then
               return 0
             fi
             cat /tmp/glance-create.err >&2
-            if (( n == 3 )) || ! grep -qE '\b5[0-9]{2}: Server Error|HTTP 5[0-9]{2}' /tmp/glance-create.err; then
+            if (( n == 4 )) || ! grep -qE '\b5[0-9]{2}: Server Error|HTTP 5[0-9]{2}' /tmp/glance-create.err; then
               return 1
             fi
-            echo "::warning::Glance failed (attempt $n of 3), next try in ${n} min"
-            sleep $(( n * 60 ))
             for id in $(openstack image list -f value -c ID --name "$IMG_NAME" 2>/dev/null); do
               openstack image delete "$id" >/dev/null 2>&1 || true
             done
+            for i in "${!region_list[@]}"; do
+              if [[ "${region_list[i]}" == "$OS_REGION_NAME" ]]; then
+                OS_REGION_NAME="${region_list[(i + 1) % ${#region_list[@]}]}"
+                break
+              fi
+            done
+            export OS_REGION_NAME
+            echo "region=$OS_REGION_NAME" >> "$GITHUB_OUTPUT"   # read by the cleanup step
+            echo "Glance failed, continued in region: \`$OS_REGION_NAME\`" >> "$SUMMARY"
+            echo "::warning::Glance failed (attempt $n of 4), next try in $OS_REGION_NAME"
+            sleep 30
           done
         }
 
