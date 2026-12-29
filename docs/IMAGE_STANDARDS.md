@@ -142,7 +142,7 @@ date and rationale.
 ```
 <repo>/
 ├── VERSION              # single line, parseable by release.yml
-├── README.md            # see template in oic-github/templates/README.md
+├── README.md            # same sections as the README of debian-13
 ├── LICENSE              # GPL-2.0 by default (MIT: azure-linux-*, BSD-2-Clause: opnsense)
 ├── .gitignore           # at minimum: !/build/
 ├── .github/workflows/
