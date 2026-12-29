@@ -84,8 +84,7 @@ date and rationale.
   only).
 - **Default user** with passwordless sudo via the `wheel` group, key
   authentication only, `lock_passwd: false` (with `plain_text_passwd`
-  workaround on Alpine/Alpaquita per
-  [`smoke_phase_a_tcp_not_banner.md`](memory)).
+  workaround on Alpine/Alpaquita).
 - **SSH server** (`openssh-server`) installed, `sshd` enabled in the
   default boot runlevel, `PermitEmptyPasswords no`,
   `PasswordAuthentication no`, `PermitRootLogin no` (or
@@ -94,8 +93,7 @@ date and rationale.
   bootloader config.
 - **`qemu-guest-agent`** installed and enabled at boot, when available
   for the distro's package manager (drop with documented reason
-  otherwise; AL2023 / OL9 / OL10 currently skipped pending package
-  resolution).
+  otherwise). It may come from the upstream image: Oracle Linux ships it.
 - **Hostname** controllable via cloud metadata (no hardcoded value).
 
 ## D. Image content for non-cloud-init distros (MUST when applicable)

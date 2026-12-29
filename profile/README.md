@@ -59,7 +59,7 @@ Versions below are read live from each image's published manifest.
 | [Arch Linux](https://openimages.cloud/images/arch-linux/) | ![latest](https://img.shields.io/badge/dynamic/json?url=https%3A%2F%2Fimages.openimages.cloud%2Farch-linux%2Flatest%2FMANIFEST.json&query=%24.version&label=latest&color=2459c4&cacheSeconds=3600) |  | `arch` | ✅ Stable | [`arch-linux`](https://github.com/open-img-cloud/arch-linux) |
 | [Amazon Linux 2](https://openimages.cloud/images/amazon-linux-2/) | ![latest](https://img.shields.io/badge/dynamic/json?url=https%3A%2F%2Fimages.openimages.cloud%2Famazon-linux-2%2Flatest%2FMANIFEST.json&query=%24.version&label=latest&color=2459c4&cacheSeconds=3600) |  | `ec2-user` | 📦 Archive<sup>1</sup> | [`amazon-linux-2`](https://github.com/open-img-cloud/amazon-linux-2) |
 
-<sup>1</sup> Amazon Linux 2 reached end of life upstream on 2025-06-30. Builds continue for existing workloads; new deployments should target Amazon Linux 2023.
+<sup>1</sup> Amazon Linux 2 reached end of life upstream on 2026-06-30. Builds continue for existing workloads; new deployments should target Amazon Linux 2023.
 
 ### BSD
 
@@ -113,11 +113,11 @@ Versions below are read live from each image's published manifest.
 
 > Boot it with `openstack server rescue` (or lend it a Proxmox disk) to repair a VM that no longer starts: a menu mounts the broken system, checks filesystems, resets passwords, adds SSH keys and rebuilds the boot loader. Rocky Linux 9 based.
 
-### In preparation
+### Build your own
 
-| Image | Purpose | Repository |
+| Kit | Purpose | Repository |
 |---|---|---|
-| Windows Server 2022 | Windows guests with cloudbase-init | [`windows-server-2022`](https://github.com/open-img-cloud/windows-server-2022) |
+| Windows Server 2022 | Build a Windows image with Cloudbase-Init from your own ISO. No image is published: Microsoft's license does not allow redistribution | [`windows-server-2022`](https://github.com/open-img-cloud/windows-server-2022) |
 
 > Need another distribution? [Open an issue](https://github.com/open-img-cloud/.github/issues): new images are added on demand.
 
