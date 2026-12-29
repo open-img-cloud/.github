@@ -1,0 +1,60 @@
+name: Promote to latest/
+
+# Reusable: moves latest/ to a version once every variant of it passed. For images whose
+# release builds several variants in a matrix (sync_latest: false in the matrix, then this
+# workflow in a job that needs it): one variant alone must not move the alias. Images with a
+# single artifact do not need it, their build workflow promotes at the end of its own job.
+on:
+  workflow_call:
+    inputs:
+      os_name:
+        description: 'OS / repo slug.'
+        type: string
+        required: true
+      version:
+        description: 'Published version latest/ must point to.'
+        type: string
+        required: true
+      shared_actions_ref:
+        description: 'Ref of open-img-cloud/.github the action is read from.'
+        type: string
+        default: 'main'
+    secrets:
+      OIC_S3_KEY_ID:
+        required: true
+      OIC_S3_SECRET:
+        required: true
+
+permissions:
+  contents: read
+  id-token: write   # catalog rebuild hook
+
+jobs:
+  promote:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@de0fac2e4500dabe0009e67214ff5f5447ce83dd  # v6
+        with:
+          repository: open-img-cloud/.github
+          ref: ${{ inputs.shared_actions_ref }}
+          path: .oic-shared
+
+      - name: Point latest/ to this version
+        uses: ./.oic-shared/actions/promote-latest
+        with:
+          os_name: ${{ inputs.os_name }}
+          version: ${{ inputs.version }}
+          s3_key_id: ${{ secrets.OIC_S3_KEY_ID }}
+          s3_secret: ${{ secrets.OIC_S3_SECRET }}
+
+      - name: Request a catalog rebuild (index.json follows the release)
+        continue-on-error: true
+        env:
+          HOOK_URL: https://images.openimages.cloud/_hooks/catalog
+        run: |
+          set -euo pipefail
+          tok=$(curl -fsS -H "Authorization: bearer $ACTIONS_ID_TOKEN_REQUEST_TOKEN" \
+            "$ACTIONS_ID_TOKEN_REQUEST_URL&audience=$HOOK_URL" | jq -r .value)
+          curl -fsS --retry 3 -X POST -H "Authorization: Bearer $tok" "$HOOK_URL"
+          echo

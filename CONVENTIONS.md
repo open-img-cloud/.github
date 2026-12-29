@@ -76,8 +76,19 @@ override is committed.
 3. Merging the PR is a manual step, and **merging is releasing**.
 4. `auto-release.yml` then creates the tag `v<VERSION>` (e.g., `v3.22.0`) and
    starts `release.yml` on it. Do not push the tag by hand.
-5. The release workflow builds the image, signs it,
-   uploads to Infomaniak Object Storage, and purges Cloudflare cache for `latest/`.
+5. The release workflow builds the image, signs it and uploads it to
+   `<version>/` on Infomaniak Object Storage.
+6. The published files are validated and the image boots on a real OpenStack
+   cloud. Only then does `latest/` move to the new version. If a check fails,
+   `latest/` stays on the previous one.
+7. When the failure comes from the test cloud and not from the image, run
+   `smoke-catalog.yml` with the image id: it tests the waiting version again
+   and moves `latest/` when it passes. Do not re-run the release, which would
+   rebuild and republish the image.
+
+Images with several variants (matrix) set `sync_latest: false` and call
+`promote-latest.yml` in a job that needs the whole matrix, so that one variant
+alone never moves `latest/`.
 
 Public download URL pattern:
 

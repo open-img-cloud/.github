@@ -1,5 +1,5 @@
 name: 'Publish image to Infomaniak Object Storage'
-description: 'Uploads a directory of artifacts to Infomaniak Object Storage (Ceph S3, single source of truth), generates an HTML index, and optionally points the latest/ alias to the version.'
+description: 'Uploads a directory of artifacts to Infomaniak Object Storage (Ceph S3, single source of truth) and generates an HTML index. latest/ is moved afterwards by promote-latest.'
 
 # Bucket model: one public bucket per distribution, named after `os_name`, in
 # the Infomaniak Public Cloud project `Images_Storage`. The bucket must exist
@@ -23,11 +23,6 @@ inputs:
     description: 'Bucket name override. Empty (default) → falls back to os_name.'
     required: false
     default: ''
-  also_latest:
-    description: 'If "true", point the latest/ alias to this version (latest.json at the bucket root).'
-    required: false
-    default: 'true'
-
   s3_endpoint:
     description: 'S3 endpoint of Infomaniak Object Storage.'
     required: false
@@ -209,25 +204,6 @@ runs:
           --cache-control "public, max-age=31536000, immutable" \
           --endpoint-url "$S3_ENDPOINT" \
           "$ARTIFACTS_DIR" "$DEST_PREFIX"
-
-    - name: Point latest/ to this version
-      # images-router serves latest/<file> from <version>/<file> through this pointer;
-      # written after the versioned upload, so the alias never names a missing file.
-      if: inputs.also_latest == 'true'
-      shell: bash
-      env:
-        DST: s3://${{ steps.resolve.outputs.bucket }}/latest.json
-        VERSION: ${{ inputs.version }}
-        S3_ENDPOINT: ${{ inputs.s3_endpoint }}
-        AWS_ACCESS_KEY_ID: ${{ inputs.s3_key_id }}
-        AWS_SECRET_ACCESS_KEY: ${{ inputs.s3_secret }}
-      run: |
-        set -euo pipefail
-        jq -cn --arg v "$VERSION" '{version: $v}' | aws s3 cp - "$DST" \
-          --no-progress \
-          --content-type application/json \
-          --cache-control no-cache \
-          --endpoint-url "$S3_ENDPOINT"
 
     - name: Rebuild versions.json at the bucket root
       # Lists every published version with its MANIFEST(s), so clients can

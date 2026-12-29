@@ -1,0 +1,110 @@
+name: 'Point latest/ to a version'
+description: 'Writes latest.json at the bucket root, once the version has been validated and boot-tested, then checks that the CDN serves it under latest/.'
+
+# images-router serves latest/<file> from <version>/<file> through this pointer and never
+# caches it: no upload, no purge. Called after actions/validate-image and
+# actions/smoke-openstack, so a version that fails them never becomes latest/.
+
+inputs:
+  os_name:
+    description: 'OS / repo slug, used as the CDN path segment.'
+    required: true
+  version:
+    description: 'Published version latest/ must point to.'
+    required: true
+  bucket_name:
+    description: 'Bucket name override. Empty (default) → falls back to os_name.'
+    required: false
+    default: ''
+  cdn_hostname:
+    description: 'Public CDN hostname.'
+    required: false
+    default: 'images.openimages.cloud'
+  s3_endpoint:
+    description: 'S3 endpoint of Infomaniak Object Storage.'
+    required: false
+    default: 'https://s3.gva2.infomaniak.cloud'
+  s3_region:
+    description: 'SigV4 signing region.'
+    required: false
+    default: 'gva2'
+  s3_key_id:
+    description: 'S3 access key id.'
+    required: true
+  s3_secret:
+    description: 'S3 secret key.'
+    required: true
+
+runs:
+  using: composite
+  steps:
+    - name: Point latest/ to this version
+      shell: bash
+      env:
+        OS_NAME: ${{ inputs.os_name }}
+        VERSION: ${{ inputs.version }}
+        BUCKET: ${{ inputs.bucket_name || inputs.os_name }}
+        CDN: ${{ inputs.cdn_hostname }}
+        S3_ENDPOINT: ${{ inputs.s3_endpoint }}
+        S3_REGION: ${{ inputs.s3_region }}
+        AWS_ACCESS_KEY_ID: ${{ inputs.s3_key_id }}
+        AWS_SECRET_ACCESS_KEY: ${{ inputs.s3_secret }}
+      run: |
+        set -euo pipefail
+        # Same rule as images-router, which ignores a pointer that does not match.
+        if [[ ! "$VERSION" =~ ^[A-Za-z0-9][A-Za-z0-9._+-]{0,127}$ || ! "$BUCKET" =~ ^[a-z0-9][a-z0-9.-]+$ ]]; then
+          echo "::error::invalid version or bucket: '$VERSION' '$BUCKET'"
+          exit 1
+        fi
+        work=$(mktemp -d)
+        trap 'rm -rf "$work"' EXIT
+        # Same Ceph RGW settings as actions/publish-image.
+        export AWS_CONFIG_FILE="$work/aws-config"
+        cat > "$AWS_CONFIG_FILE" <<CFG
+        [default]
+        region = ${S3_REGION}
+        request_checksum_calculation = when_required
+        response_checksum_validation = when_required
+        s3 =
+            addressing_style = path
+        CFG
+        s3() { aws s3 "$@" --endpoint-url "$S3_ENDPOINT"; }
+
+        s3 cp --recursive --no-progress --only-show-errors \
+          --exclude '*' --include 'MANIFEST*.json' "s3://${BUCKET}/${VERSION}/" "$work/m/"
+        shopt -s nullglob
+        manifests=("$work"/m/MANIFEST*.json)
+        if [[ ${#manifests[@]} -eq 0 ]]; then
+          echo "::error::${OS_NAME}/${VERSION}/ has no MANIFEST in the bucket, latest/ not moved"
+          exit 1
+        fi
+
+        jq -cn --arg v "$VERSION" '{version: $v}' > "$work/latest.json"
+        s3 cp --no-progress --only-show-errors --content-type application/json \
+          --cache-control no-cache "$work/latest.json" "s3://${BUCKET}/latest.json"
+
+        # The alias must now serve this version. The pointer itself can sit in the CDN cache for
+        # up to 5 minutes when someone has just read latest.json: poll a little longer than that.
+        get() { curl -fsSL -A openimages-ci --retry 3 --retry-all-errors "$@"; }
+        base="https://${CDN}/${OS_NAME}/latest"
+        deadline=$(( SECONDS + 360 ))
+        for m in "${manifests[@]}"; do
+          name=$(basename "$m")
+          file=$(jq -r .filename "$m")
+          while :; do
+            got=$(get "$base/$name" | jq -r .version || true)
+            [[ "$got" == "$VERSION" ]] && break
+            if (( SECONDS >= deadline )); then
+              echo "::error::❌ $base/$name still gives version '$got', expected '$VERSION'"
+              exit 1
+            fi
+            sleep 20
+          done
+          cc=$(get -I "$base/$file" | tr -d '\r' | awk -F': ' 'tolower($1)=="cache-control"{print $2; exit}' || true)
+          if [[ "$cc" != *"max-age=300"* ]]; then
+            echo "::error::❌ $base/$file: cache-control should include max-age=300 (got: '$cc')"
+            exit 1
+          fi
+          echo "::notice::✅ $base/$file serves $VERSION"
+        done
+        echo "- latest/ of \`${OS_NAME}\` points to \`${VERSION}\`" >> "$GITHUB_STEP_SUMMARY"
