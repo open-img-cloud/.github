@@ -36,6 +36,7 @@ image's keyless signature; the build is aborted if verification fails.
 | `build/config/`               | Config files referenced by `customize.sh` (cloud.cfg, scripts, etc). |
 | `.github/workflows/release.yml` | Calls `build-libguestfs-image.yml` (or DIB equivalent) on tag push.|
 | `.github/workflows/watch.yml`   | Schedules `upstream-watch.yml` on cron.                            |
+| `.github/workflows/auto-release.yml` | Calls `release-on-version.yml` when `VERSION` changes on `main`. |
 
 ## Required org-level secrets
 
@@ -72,9 +73,10 @@ override is committed.
 
 1. The watch workflow runs daily, calling `detect-upstream.sh`.
 2. If a new version is detected, it opens a PR bumping `VERSION`.
-3. Merging the PR is a manual step.
-4. After merge, push a git tag matching the version (e.g., `v3.22.0`).
-5. The release workflow triggers on tag push, builds the image, signs it,
+3. Merging the PR is a manual step, and **merging is releasing**.
+4. `auto-release.yml` then creates the tag `v<VERSION>` (e.g., `v3.22.0`) and
+   starts `release.yml` on it. Do not push the tag by hand.
+5. The release workflow builds the image, signs it,
    uploads to Infomaniak Object Storage, and purges Cloudflare cache for `latest/`.
 
 Public download URL pattern:

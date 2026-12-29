@@ -53,7 +53,7 @@ date and rationale.
 - **Per-distro public bucket** on Infomaniak Object Storage (Ceph S3,
   Public Cloud project `Images_Storage`, region `dc4-a`) named
   `<repo slug>`, e.g. `alpine-linux`. Single source of truth, with
-  versioning enabled (non-current versions kept 30 days).
+  versioning enabled (non-current versions kept 7 days).
 - **Worker `images-router` route** active: the bucket name MUST be in
   `ALLOWED_BUCKETS` in `wrangler.toml`.
 - **URL pattern**:
@@ -143,10 +143,11 @@ date and rationale.
 <repo>/
 ├── VERSION              # single line, parseable by release.yml
 ├── README.md            # see template in oic-github/templates/README.md
-├── LICENSE              # GPL-2.0
+├── LICENSE              # GPL-2.0 by default (MIT: azure-linux-*, BSD-2-Clause: opnsense)
 ├── .gitignore           # at minimum: !/build/
 ├── .github/workflows/
 │   ├── release.yml      # tag-push trigger, calls a reusable workflow
+│   ├── auto-release.yml # VERSION change on main: tags and starts release.yml
 │   └── watch.yml        # daily cron, calls upstream-watch.yml
 └── build/
     ├── customize.sh     # libguestfs path
@@ -177,8 +178,9 @@ this document AND the cert-identity regex in section A.
   reachable upstream, parse error) exit non-zero with `::error::`.
 - The watch flow opens / updates a single PR named
   `auto/upstream-bump` with the new VERSION value.
-- **Tag push** (`v<VERSION>`) triggers the publish path
-  (`publish: true`). `workflow_dispatch` defaults to
+- **Merging a `VERSION` change** triggers the publish path
+  (`publish: true`): `auto-release.yml` creates the tag `v<VERSION>` and
+  starts `release.yml` on it. `workflow_dispatch` defaults to
   `publish: false` (dry-run).
 
 ## H. Image size (SHOULD)
