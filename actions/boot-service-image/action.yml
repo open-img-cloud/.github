@@ -20,7 +20,7 @@ inputs:
     required: false
     default: ''
   check_script:
-    description: 'Script run on the runner once SSH answers. `guest <command>` runs a command in the guest as login_user; it fails the action by exiting non-zero.'
+    description: 'Script run on the runner once SSH answers. `guest <command>` runs a command in the guest as login_user, `monitor <command>` one in the QEMU monitor; it fails the action by exiting non-zero.'
     required: true
   forward_ports:
     description: 'Space-separated guest TCP ports the check script can reach, each on the same port of 127.0.0.1.'

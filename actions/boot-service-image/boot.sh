@@ -58,7 +58,7 @@ fi
 qemu-system-x86_64 -machine pc "${accel[@]}" -smp 2 -m "$MEMORY_MB" \
   "${disks[@]}" -drive "file=$WORK_DIR/config.iso,format=raw,if=ide,media=cdrom,readonly=on" \
   -netdev "$net" -device virtio-net-pci,netdev=net0 -device virtio-rng-pci \
-  -display none -monitor none -serial "file:$WORK_DIR/console.log" \
+  -display none -monitor "unix:$WORK_DIR/monitor,server=on,wait=off" -serial "file:$WORK_DIR/console.log" \
   -daemonize -pidfile "$WORK_DIR/qemu.pid"
 
 # `guest <command>`, for the check script.
@@ -69,6 +69,26 @@ exec ssh -i "$WORK_DIR/key" -p $ssh_port -o BatchMode=yes -o IdentitiesOnly=yes 
   -o ConnectTimeout=10 -o ServerAliveInterval=15 "$LOGIN_USER@127.0.0.1" "\$@"
 GUEST
 chmod +x "$WORK_DIR/bin/guest"
+# `monitor <command>`: QEMU monitor, to plug a network card in the running guest for example.
+cat > "$WORK_DIR/bin/monitor" <<MONITOR
+#!/usr/bin/env python3
+import socket, sys
+s = socket.socket(socket.AF_UNIX)
+s.settimeout(20)
+s.connect("$WORK_DIR/monitor")
+def answer():
+    out = b""
+    while not out.endswith(b"(qemu) "):
+        out += s.recv(4096)
+    return out.decode(errors="replace")
+answer()
+s.sendall(" ".join(sys.argv[1:]).encode() + b"\\n")
+# The monitor echoes the command on the first line, then prints errors, if any.
+out = answer().split("\\n", 1)[1].removesuffix("(qemu) ").strip()
+print(out, end="")
+sys.exit("Error" in out)
+MONITOR
+chmod +x "$WORK_DIR/bin/monitor"
 export PATH="$WORK_DIR/bin:$PATH"
 
 start=$SECONDS
