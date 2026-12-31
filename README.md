@@ -14,9 +14,9 @@
 
 # Open Images
 
-Ready-to-use qcow2 cloud images for **OpenStack** and **Proxmox VE**, built in the open from
-the official images of each distribution, **signed** with Sigstore cosign and **boot-tested on a
-real OpenStack** before every release.
+Ready-to-use qcow2 cloud images for **OpenStack** and **Proxmox VE**, built in the open from the
+official images of each distribution, **signed** with Sigstore cosign and **boot-tested on a real
+OpenStack** before they become the `latest/` versions.
 
 ⭐ **If these images save you time, star this repository**: it is the home of the project, and
 stars are how other operators find it.
