@@ -260,7 +260,11 @@ version, and `latest/` moves to that version only when it passes.
   `OS_APPLICATION_CREDENTIAL_ID`, `OS_APPLICATION_CREDENTIAL_SECRET`.
 - Each caller workflow MUST set `runtime_smoke_login_user`. Images that
   are not general-purpose VMs (Octavia amphora, Manila service image)
-  leave it empty and document a dedicated test.
+  leave it empty. The images an OpenStack service boots (Octavia, Trove,
+  Manila) have a dedicated test: [`actions/boot-service-image`](../actions/boot-service-image/)
+  boots them in QEMU with what the service injects, in a job between the
+  build and `promote-latest.yml`, and runs the `test/check.sh` of the
+  image repository.
 - **Test images** (CirrOS) republish the upstream file unchanged
   (`passthrough: true`: no customization, no sysprep, no sparsify, the
   published SHA-256 must equal the upstream one) and are checked against

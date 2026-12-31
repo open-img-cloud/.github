@@ -1,0 +1,66 @@
+name: 'Boot a service image in QEMU'
+description: 'Boots a qcow2 the way its OpenStack service does (injected files, metadata service, key pair) and runs the checks of the image repository against it.'
+
+# For the images an OpenStack service boots (Octavia amphora, Trove guest, Manila service image).
+# They are not general-purpose VMs, so actions/smoke-openstack does not apply to them. Here the
+# caller says what the service would inject and what must then work, and this action only
+# provides the machine: config drive, metadata service, key pair, optional data volume.
+# It needs no secret and no cloud: run it in a job of its own, on a GitHub-hosted runner, which
+# has KVM. Without KVM it falls back to emulation, several times slower.
+
+inputs:
+  image:
+    description: 'Path of the qcow2. It is not modified (the guest writes to an overlay).'
+    required: true
+  login_user:
+    description: 'User that receives the key pair.'
+    required: true
+  prepare_script:
+    description: 'Optional script run before the boot. Files it writes under $FILES_DIR are injected at the same path in the guest, as Nova does for a service. $WORK_DIR is kept for the check script.'
+    required: false
+    default: ''
+  check_script:
+    description: 'Script run on the runner once SSH answers. `guest <command>` runs a command in the guest as login_user; it fails the action by exiting non-zero.'
+    required: true
+  forward_ports:
+    description: 'Space-separated guest TCP ports the check script can reach, each on the same port of 127.0.0.1.'
+    required: false
+    default: ''
+  data_disk_gb:
+    description: 'Size of an empty second disk (/dev/vdb), like the Cinder volume of a Trove instance. 0: none.'
+    required: false
+    default: '0'
+  memory_mb:
+    description: 'Guest memory.'
+    required: false
+    default: '2048'
+  timeout_seconds:
+    description: 'Time given to the guest to answer over SSH.'
+    required: false
+    default: '420'
+
+runs:
+  using: composite
+  steps:
+    - name: Install QEMU
+      shell: bash
+      run: |
+        set -euo pipefail
+        sudo apt-get update -q
+        sudo apt-get install -yq --no-install-recommends qemu-system-x86 qemu-utils genisoimage
+        # The runner user is not in the kvm group.
+        [[ ! -e /dev/kvm ]] || sudo chmod 666 /dev/kvm
+
+    - name: Boot and check
+      shell: bash
+      env:
+        IMAGE: ${{ inputs.image }}
+        LOGIN_USER: ${{ inputs.login_user }}
+        PREPARE_SCRIPT: ${{ inputs.prepare_script }}
+        CHECK_SCRIPT: ${{ inputs.check_script }}
+        FORWARD_PORTS: ${{ inputs.forward_ports }}
+        DATA_DISK_GB: ${{ inputs.data_disk_gb }}
+        MEMORY_MB: ${{ inputs.memory_mb }}
+        TIMEOUT_S: ${{ inputs.timeout_seconds }}
+        ACTION_DIR: ${{ github.action_path }}
+      run: bash "$ACTION_DIR/boot.sh"

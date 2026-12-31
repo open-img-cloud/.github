@@ -183,9 +183,10 @@ This catches regressions in cloud-init / GRUB / sysprep / customize.sh
 genuinely doesn't need cloud-init (some appliance images), set
 `smoke_test: false`.
 
-The dib reusable workflow does not yet ship a smoke test (octavia-amphora
-isn't a generic-shell-access image; if needed, add a custom smoke
-pattern there).
+The dib reusable workflow has no smoke test before publication. The images
+an OpenStack service boots (octavia-amphora, trove-guest-image,
+manila-service-image) call `actions/boot-service-image` in a job of their
+own, after the build and before `promote-latest.yml`.
 
 ## Multi-variant builds (`variant` input)
 
