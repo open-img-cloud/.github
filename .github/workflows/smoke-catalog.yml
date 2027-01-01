@@ -1,48 +1,128 @@
 name: Smoke published images
 
-# Temporary, on a branch, not for main: removes three leftover test instances.
+# Manual: runs the runtime smoke (actions/smoke-openstack, at this ref) on
+# images already published in the catalog, chosen by id. Re-validates the
+# catalog after a change of the smoke or of the catalog Glance properties,
+# without rebuilding anything. Every artifact (variant) of each id is tested.
+#
+# A release that fails its tests leaves latest/ on the previous version. This workflow then
+# tests the version that is waiting (scripts/smoke_plan.py) and, on main, moves latest/ to it
+# once all its variants pass: the way out after a failure of the test cloud.
 on:
   workflow_dispatch:
     inputs:
       images:
-        description: 'list or delete'
+        description: 'Space-separated catalog ids (e.g. debian-13 freebsd-15 opnsense)'
         required: true
 
 permissions:
   contents: read
 
 jobs:
-  cleanup:
+  plan:
+    runs-on: ubuntu-latest
+    outputs:
+      matrix: ${{ steps.m.outputs.matrix }}
+      pending: ${{ steps.m.outputs.pending }}
+    steps:
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09  # v5.1.0
+      - id: m
+        env:
+          IMAGES: ${{ inputs.images }}
+        run: |
+          set -euo pipefail
+          read -ra ids <<< "$IMAGES"
+          python3 scripts/smoke_plan.py "${ids[@]}" > plan.json
+          jq -r '.smoke[] | "\(.label) \(.version) (\(.contract))" + (if .pending then ", waiting for latest/" else "" end)' plan.json
+          [ "$(jq '.smoke | length' plan.json)" -gt 0 ] || { echo "::error::no smokable image in: $IMAGES"; exit 1; }
+          echo "matrix=$(jq -c '{include: .smoke}' plan.json)" >> "$GITHUB_OUTPUT"
+          echo "pending=$(jq -c .pending plan.json)" >> "$GITHUB_OUTPUT"
+
+  smoke:
+    needs: plan
+    name: ${{ matrix.label }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    strategy:
+      fail-fast: false
+      max-parallel: 4
+      matrix: ${{ fromJSON(needs.plan.outputs.matrix) }}
+    steps:
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09  # v5.1.0
+      - name: Install cosign (talos contract)
+        if: matrix.contract == 'talos'
+        uses: sigstore/cosign-installer@6f9f17788090df1f26f669e9d70d6ae9567deba6  # v4.1.2
+      - name: Validate against IMAGE_STANDARDS.md
+        # Not redone for a version already served by latest/: the weekly audit does it.
+        if: matrix.pending
+        uses: ./actions/validate-image
+        with:
+          os_name: ${{ matrix.os_name }}
+          version: ${{ matrix.version }}
+          filename: ${{ matrix.filename }}
+          variant: ${{ matrix.variant }}
+          check_latest: false
+      - name: Runtime smoke
+        uses: ./actions/smoke-openstack
+        with:
+          os_name:                          ${{ matrix.os_name }}
+          version:                          ${{ matrix.version }}
+          filename:                         ${{ matrix.filename }}
+          login_user:                       ${{ matrix.login_user }}
+          contract:                         ${{ matrix.contract }}
+          os_auth_url:                      ${{ secrets.OS_AUTH_URL }}
+          os_region_name:                   ${{ secrets.OS_REGION_NAME }}
+          os_application_credential_id:     ${{ secrets.OS_APPLICATION_CREDENTIAL_ID }}
+          os_application_credential_secret: ${{ secrets.OS_APPLICATION_CREDENTIAL_SECRET }}
+
+  promote:
+    needs: [plan, smoke]
+    # One failed image must not hold back the others: each one checks its own jobs below.
+    if: ${{ !cancelled() && needs.plan.result == 'success' && needs.plan.outputs.pending != '[]' && github.ref == 'refs/heads/main' }}
+    name: latest/ of ${{ matrix.os_name }}
     runs-on: ubuntu-latest
     timeout-minutes: 10
-    env:
-      OS_AUTH_URL: ${{ secrets.OS_AUTH_URL }}
-      OS_AUTH_TYPE: v3applicationcredential
-      OS_APPLICATION_CREDENTIAL_ID: ${{ secrets.OS_APPLICATION_CREDENTIAL_ID }}
-      OS_APPLICATION_CREDENTIAL_SECRET: ${{ secrets.OS_APPLICATION_CREDENTIAL_SECRET }}
-      OS_IDENTITY_API_VERSION: '3'
-      MODE: ${{ inputs.images }}
+    permissions:
+      contents: read
+      actions: read     # results of the smoke jobs
+      id-token: write   # catalog rebuild hook
+    strategy:
+      fail-fast: false
+      matrix:
+        include: ${{ fromJSON(needs.plan.outputs.pending) }}
     steps:
-      - run: pip install --quiet openstacksdk
-      - run: |
-          python3 - <<'PY'
-          import os, time, openstack
-          WANT = {"dc4-a": {"128b7c59-c64b-4cca-ab1e-6fecabf7b2ba": "dhcp-test-dc4a-debian12",
-                            "b586dfe2-2cf5-4e9a-8d9a-5e0e204e71a5": "dhcp-test-dc4a-alpine324"},
-                  "dc3-a": {"aae141f6-6294-450d-84c5-b77b446d8455": "dhcp-test-dc3a-debian12"}}
-          for region, ids in WANT.items():
-              c = openstack.connect(region_name=region)
-              for i, name in ids.items():
-                  s = c.compute.find_server(i, ignore_missing=True)
-                  if not s:
-                      print("ABSENT", name); continue
-                  assert s.name == name, s.name
-                  print("FOUND", s.name, s.status, s.created_at, "volumes:", len(s.attached_volumes or []), "key:", s.key_name,
-                        "groups:", [g["name"] for g in s.security_groups or []])
-                  if os.environ["MODE"] == "delete" and not s.attached_volumes:
-                      c.compute.delete_server(i)
-                      for _ in range(40):
-                          if not c.compute.find_server(i, ignore_missing=True): print("DELETED", name); break
-                          time.sleep(3)
-                      else: raise SystemExit("still there: " + name)
-          PY
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09  # v5.1.0
+      - name: Every variant passed
+        id: passed
+        env:
+          GH_TOKEN: ${{ github.token }}
+          OS_NAME: ${{ matrix.os_name }}
+          EXPECTED: ${{ needs.plan.outputs.matrix }}
+        run: |
+          set -euo pipefail
+          gh api --paginate "repos/$GITHUB_REPOSITORY/actions/runs/$GITHUB_RUN_ID/jobs?per_page=100" \
+            -q '.jobs[] | select(.conclusion == "success") | .name' > passed.txt
+          ok=true
+          for label in $(jq -r --arg id "$OS_NAME" '.include[] | select(.os_name == $id) | .label' <<< "$EXPECTED"); do
+            grep -qxF "$label" passed.txt || { ok=false; echo "::warning::$label did not pass, latest/ of $OS_NAME not moved"; }
+          done
+          echo "ok=$ok" >> "$GITHUB_OUTPUT"
+      - name: Point latest/ to this version
+        if: steps.passed.outputs.ok == 'true'
+        uses: ./actions/promote-latest
+        with:
+          os_name: ${{ matrix.os_name }}
+          version: ${{ matrix.version }}
+          s3_key_id: ${{ secrets.OIC_S3_KEY_ID }}
+          s3_secret: ${{ secrets.OIC_S3_SECRET }}
+      - name: Request a catalog rebuild (index.json follows the release)
+        if: steps.passed.outputs.ok == 'true'
+        continue-on-error: true
+        env:
+          HOOK_URL: https://images.openimages.cloud/_hooks/catalog
+        run: |
+          set -euo pipefail
+          tok=$(curl -fsS -H "Authorization: bearer $ACTIONS_ID_TOKEN_REQUEST_TOKEN" \
+            "$ACTIONS_ID_TOKEN_REQUEST_URL&audience=$HOOK_URL" | jq -r .value)
+          curl -fsS --retry 3 -X POST -H "Authorization: Bearer $tok" "$HOOK_URL"
+          echo
